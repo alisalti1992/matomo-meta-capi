@@ -1,0 +1,52 @@
+# Environment variables
+.env
+.env.local
+.env.production
+
+# Docker volumes and data
+volumes/
+data/
+
+# Logs
+*.log
+logs/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node.js (for forwarder)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+*.tmp
+*.temp
+
+# Backup files
+*.bak
+*.backup
+
+# Docker-specific
+.dockerignore
+
+# Git
+.git/
+
+# Custom config files that might contain secrets
+config/custom.ini.php
+config/local.ini.php

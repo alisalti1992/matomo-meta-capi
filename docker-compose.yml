@@ -1,0 +1,105 @@
+services:
+  # MariaDB Database for Matomo
+  mariadb:
+    image: mariadb:10.11
+    container_name: matomo-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-matomo_root_pass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-matomo}
+      MYSQL_USER: ${MYSQL_USER:-matomo}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-matomo_pass}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    networks:
+      - matomo-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Init container to fix permissions
+  matomo-init:
+    image: matomo:5-apache
+    container_name: matomo-init
+    entrypoint: |
+      bash -c '
+        chown -R www-data:www-data /var/www/html
+        chmod -R 755 /var/www/html
+        exit 0
+      '
+    volumes:
+      - matomo_data:/var/www/html
+
+  # Matomo Analytics & Tag Manager
+  matomo:
+    image: matomo:5-apache
+    container_name: matomo-app
+    restart: unless-stopped
+    depends_on:
+      matomo-init:
+        condition: service_completed_successfully
+      mariadb:
+        condition: service_healthy
+    environment:
+      MATOMO_DATABASE_HOST: mariadb
+      MATOMO_DATABASE_ADAPTER: mysql
+      MATOMO_DATABASE_TABLES_PREFIX: matomo_
+      MATOMO_DATABASE_USERNAME: ${MYSQL_USER:-matomo}
+      MATOMO_DATABASE_PASSWORD: ${MYSQL_PASSWORD:-matomo_pass}
+      MATOMO_DATABASE_DBNAME: ${MYSQL_DATABASE:-matomo}
+      MATOMO_GENERAL_SALT: ${MATOMO_SALT:-your-random-salt-here}
+    volumes:
+      - matomo_data:/var/www/html
+    ports:
+      - "${MATOMO_PORT:-8080}:80"
+    networks:
+      - matomo-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/matomo.php"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Meta CAPI Forwarding Service
+  meta-capi-forwarder:
+    build:
+      context: ./meta-capi-forwarder
+      dockerfile: Dockerfile
+    container_name: meta-capi-forwarder
+    restart: unless-stopped
+    environment:
+      META_ACCESS_TOKEN: ${META_ACCESS_TOKEN}
+      META_PIXEL_ID: ${META_PIXEL_ID}
+      FORWARDER_PORT: ${FORWARDER_PORT:-3000}
+      MATOMO_URL: http://matomo:80
+    ports:
+      - "${FORWARDER_PORT:-3000}:3000"
+    networks:
+      - matomo-network
+    depends_on:
+      matomo:
+        condition: service_healthy
+
+  # Redis for caching (optional but recommended)
+  redis:
+    image: redis:7-alpine
+    container_name: matomo-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - matomo-network
+    command: redis-server --appendonly yes
+
+networks:
+  matomo-network:
+    driver: bridge
+
+volumes:
+  mariadb_data:
+    driver: local
+  matomo_data:
+    driver: local
+  redis_data:
+    driver: local
